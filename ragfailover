@@ -1,0 +1,47 @@
+def answer_rag_node(state: RAGState, retry_limit=1) -> RAGState:
+    query = state["query"]
+    docs = state["top_docs"]
+    file_names = list({doc.metadata.get("file_name", "unknown") for doc in docs})
+
+    attempt = 0
+    while attempt <= retry_limit:
+        answer = answer_docs_chain.invoke({"query": query, "docs": docs}).strip()
+
+        # Check if the answer indicates no information found
+        no_answer_phrases = [
+            "i could not find",
+            "i couldn't find",
+            "unable to locate",
+            "no information available",
+            "does not appear",
+            "not available",
+            "can't find"
+        ]
+
+        if not any(phrase in answer.lower() for phrase in no_answer_phrases):
+            # Good answer, exit loop
+            break
+
+        # If no-answer, retry logic:
+        attempt += 1
+
+        if attempt <= retry_limit:
+            # OPTIONAL: Fetch more docs or reformulate the query for second attempt
+            # Here is an example if you have reformulation logic (uncomment if exists):
+            # query = reformulate_query_chain.invoke({"query": query, "docs": docs})
+
+            # OPTIONAL: Increase docs (assuming your state can fetch more docs)
+            # docs = get_more_docs(query)
+
+            # For simplicity, here we're just retrying directly without change
+            continue
+        else:
+            # Max retries reached, keep the last "no answer" response
+            break
+
+    return {
+        **state,
+        "final_answer": answer,
+        "source_files": file_names,
+        "disclaimer": "*This response is based on internal documents. For full context, please refer to the specific documents referenced below."
+    }
